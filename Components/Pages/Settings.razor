@@ -1,0 +1,201 @@
+@page "/settings"
+@inject SettingsEditorService SettingsEditor
+@inject IPlaygroundLogger Logger
+
+<PageTitle>Settings - Agents AI Playground</PageTitle>
+
+<RadzenStack Gap="1rem">
+    <PageHeader
+        Title="Settings"
+        Subtitle="Bearbeitet appsettings.json. Laufende Singleton-Services übernehmen viele Werte erst nach einem Neustart.">
+        <Action>
+            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem">
+                <RadzenButton Text="Neu laden" Icon="refresh" ButtonStyle="ButtonStyle.Light" Click="@Load" />
+                <RadzenButton Text="Speichern" Icon="save" ButtonStyle="ButtonStyle.Primary" Click="@SaveFromButtonAsync" />
+            </RadzenStack>
+        </Action>
+    </PageHeader>
+
+    @if (!string.IsNullOrWhiteSpace(status))
+    {
+        <RadzenAlert AlertStyle="@statusStyle" ShowIcon="true">@status</RadzenAlert>
+    }
+
+    <RadzenTemplateForm Data="@model" Submit="@((SettingsEditModel formModel) => SaveAsync(formModel))">
+        <RadzenTabs @bind-SelectedIndex="selectedTabIndex" Change="@OnTabChanged">
+            <Tabs>
+                <RadzenTabsItem Text="KI" Icon="smart_toy">
+                    <RadzenRow>
+                        <RadzenColumn Size="12" SizeLG="6">
+                            <RadzenCard>
+                                <RadzenText TextStyle="TextStyle.H5">OpenAI-kompatibel / LM Studio</RadzenText>
+                                <RadzenLabel Text="Endpoint" />
+                                <RadzenTextBox @bind-Value="model.Endpoint" Style="width:100%" />
+                                <RadzenLabel Text="Model" class="rz-mt-3" />
+                                <RadzenTextBox @bind-Value="model.Model" Style="width:100%" />
+                                <RadzenLabel Text="API-Key" class="rz-mt-3" />
+                                <RadzenTextBox @bind-Value="model.ApiKey" Style="width:100%" />
+                            </RadzenCard>
+                        </RadzenColumn>
+                        <RadzenColumn Size="12" SizeLG="6">
+                            <RadzenCard>
+                                <RadzenText TextStyle="TextStyle.H5">Ollama</RadzenText>
+                                <RadzenLabel Text="Endpoint" />
+                                <RadzenTextBox @bind-Value="model.OllamaEndpoint" Style="width:100%" />
+                                <RadzenLabel Text="Model" class="rz-mt-3" />
+                                <RadzenTextBox @bind-Value="model.OllamaModel" Style="width:100%" />
+                                <RadzenLabel Text="Default Chat Provider" class="rz-mt-3" />
+                                <RadzenDropDown
+                                    TValue="AiProvider"
+                                    @bind-Value="model.DefaultProvider"
+                                    Data="@providerOptions"
+                                    TextProperty="Text"
+                                    ValueProperty="Value"
+                                    Style="width:100%"
+                                    PopupStyle="z-index: 10000" />
+                            </RadzenCard>
+                        </RadzenColumn>
+                    </RadzenRow>
+                </RadzenTabsItem>
+
+                <RadzenTabsItem Text="Limits" Icon="tune">
+                    <RadzenRow>
+                        <RadzenColumn Size="12" SizeLG="4">
+                            <RadzenCard>
+                                <RadzenText TextStyle="TextStyle.H5">Tool Invocation</RadzenText>
+                                <RadzenLabel Text="Max Iterationen" />
+                                <RadzenNumeric @bind-Value="model.MaximumIterationsPerRequest" Min="1" Style="width:100%" />
+                                <RadzenLabel Text="Max Folgefehler" class="rz-mt-3" />
+                                <RadzenNumeric @bind-Value="model.MaximumConsecutiveErrorsPerRequest" Min="1" Style="width:100%" />
+                                <RadzenCheckBox @bind-Value="model.TerminateOnUnknownCalls" class="rz-mt-3" />
+                                <RadzenLabel Text="Bei unbekannten Tool-Calls abbrechen" class="rz-ml-2" />
+                            </RadzenCard>
+                        </RadzenColumn>
+                        <RadzenColumn Size="12" SizeLG="4">
+                            <RadzenCard>
+                                <RadzenText TextStyle="TextStyle.H5">Tool-Ausgaben</RadzenText>
+                                <RadzenLabel Text="Max Workspace-Dateien" />
+                                <RadzenNumeric @bind-Value="model.MaximumWorkspaceFiles" Min="1" Style="width:100%" />
+                                <RadzenLabel Text="Max Zeichen pro Textdatei" class="rz-mt-3" />
+                                <RadzenNumeric @bind-Value="model.MaximumTextFileCharacters" Min="100" Style="width:100%" />
+                            </RadzenCard>
+                        </RadzenColumn>
+                        <RadzenColumn Size="12" SizeLG="4">
+                            <RadzenCard>
+                                <RadzenText TextStyle="TextStyle.H5">Trace und Logging</RadzenText>
+                                <RadzenLabel Text="Minimum Log Level" />
+                                <RadzenDropDown @bind-Value="model.MinimumLogLevel" Data="@logLevels" Style="width:100%" />
+                                <RadzenLabel Text="Max Preview-Zeichen" class="rz-mt-3" />
+                                <RadzenNumeric @bind-Value="model.MaximumPreviewCharacters" Min="50" Style="width:100%" />
+                            </RadzenCard>
+                        </RadzenColumn>
+                    </RadzenRow>
+                </RadzenTabsItem>
+
+                <RadzenTabsItem Text="Persistenz" Icon="folder">
+                    <RadzenRow>
+                        <RadzenColumn Size="12" SizeLG="4">
+                            <RadzenCard>
+                                <RadzenLabel Text="Approvals JSON" />
+                                <RadzenTextBox @bind-Value="model.ApprovalStoreFilePath" Style="width:100%" />
+                            </RadzenCard>
+                        </RadzenColumn>
+                        <RadzenColumn Size="12" SizeLG="4">
+                            <RadzenCard>
+                                <RadzenLabel Text="Chats JSON" />
+                                <RadzenTextBox @bind-Value="model.ChatStoreFilePath" Style="width:100%" />
+                            </RadzenCard>
+                        </RadzenColumn>
+                        <RadzenColumn Size="12" SizeLG="4">
+                            <RadzenCard>
+                                <RadzenLabel Text="Memories JSON" />
+                                <RadzenTextBox @bind-Value="model.MemoryStoreFilePath" Style="width:100%" />
+                            </RadzenCard>
+                        </RadzenColumn>
+                    </RadzenRow>
+                </RadzenTabsItem>
+            </Tabs>
+        </RadzenTabs>
+    </RadzenTemplateForm>
+</RadzenStack>
+
+@code {
+    private readonly PlaygroundLogLevel[] logLevels =
+    [
+        PlaygroundLogLevel.Trace,
+        PlaygroundLogLevel.Debug,
+        PlaygroundLogLevel.Information,
+        PlaygroundLogLevel.Warning,
+        PlaygroundLogLevel.Error,
+        PlaygroundLogLevel.None
+    ];
+
+    private readonly ProviderOption[] providerOptions =
+    [
+        new("OpenAI-kompatibel / LM Studio", AiProvider.OpenAiCompatible),
+        new("Ollama", AiProvider.Ollama)
+    ];
+
+    private SettingsEditModel model = new();
+    private string status = "";
+    private AlertStyle statusStyle = AlertStyle.Info;
+    private int selectedTabIndex;
+
+    /// <summary>
+    /// Lädt die aktuellen Settings beim Öffnen der Seite.
+    /// </summary>
+    protected override void OnInitialized()
+    {
+        Load();
+    }
+
+    /// <summary>
+    /// Lädt die aktuell wirksamen Settings erneut in das Formular.
+    /// </summary>
+    private void Load()
+    {
+        model = SettingsEditor.Load();
+        status = "Settings geladen.";
+        statusStyle = AlertStyle.Info;
+    }
+
+    /// <summary>
+    /// Speichert das Formular in appsettings.json.
+    /// </summary>
+    private Task SaveFromButtonAsync()
+    {
+        return SaveAsync(model);
+    }
+
+    /// <summary>
+    /// Speichert das Formular in appsettings.json.
+    /// </summary>
+    private Task SaveAsync(SettingsEditModel _)
+    {
+        try
+        {
+            SettingsEditor.Save(model);
+            status = "Settings gespeichert. Bitte Web-App neu starten, damit Singleton-Services alle Änderungen übernehmen.";
+            statusStyle = AlertStyle.Success;
+        }
+        catch (Exception exception)
+        {
+            Logger.Error("Settings konnten nicht gespeichert werden.", exception);
+            status = exception.Message;
+            statusStyle = AlertStyle.Danger;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Hält den aktuell gewählten Settings-Bereich explizit nachvollziehbar.
+    /// </summary>
+    private void OnTabChanged(int index)
+    {
+        selectedTabIndex = index;
+        Logger.Trace($"Settings-Tab gewechselt: {index}.");
+    }
+
+    private sealed record ProviderOption(string Text, AiProvider Value);
+}

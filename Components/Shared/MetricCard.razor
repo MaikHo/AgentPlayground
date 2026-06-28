@@ -1,0 +1,31 @@
+<RadzenCard class="metric-card">
+    <RadzenText TextStyle="TextStyle.Overline">@Label</RadzenText>
+    <RadzenText TextStyle="@ValueTextStyle">@Value</RadzenText>
+    <RadzenText TextStyle="TextStyle.Caption">@Caption</RadzenText>
+</RadzenCard>
+
+@code {
+    /// <summary>
+    /// Kleine Beschriftung oberhalb des Kennzahlenwerts.
+    /// </summary>
+    [Parameter]
+    public string Label { get; set; } = "";
+
+    /// <summary>
+    /// Hervorgehobener Kennzahlenwert.
+    /// </summary>
+    [Parameter]
+    public string Value { get; set; } = "";
+
+    /// <summary>
+    /// Ergänzender Kontext unterhalb des Kennzahlenwerts.
+    /// </summary>
+    [Parameter]
+    public string Caption { get; set; } = "";
+
+    /// <summary>
+    /// Radzen-Textstil für den Kennzahlenwert.
+    /// </summary>
+    [Parameter]
+    public TextStyle ValueTextStyle { get; set; } = TextStyle.H6;
+}

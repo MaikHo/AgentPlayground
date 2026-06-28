@@ -1,0 +1,70 @@
+<RadzenCard>
+    <RadzenText TextStyle="TextStyle.H5">@Title</RadzenText>
+    <RadzenTextArea Value="@Value" ValueChanged="@OnValueChanged" Rows="@Rows" Style="width:100%" />
+    <RadzenButton Text="@ButtonText" Icon="@Icon" Click="@OnRun" Disabled="@Disabled" class="rz-mt-3" />
+    <pre class="dashboard-output">@Output</pre>
+</RadzenCard>
+
+@code {
+    /// <summary>
+    /// Titel der Demo-Karte.
+    /// </summary>
+    [Parameter]
+    public string Title { get; set; } = "";
+
+    /// <summary>
+    /// Textwert der Eingabe.
+    /// </summary>
+    [Parameter]
+    public string Value { get; set; } = "";
+
+    /// <summary>
+    /// Benachrichtigt die Seite über Änderungen am Eingabetext.
+    /// </summary>
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    /// <summary>
+    /// Anzahl der sichtbaren Textarea-Zeilen.
+    /// </summary>
+    [Parameter]
+    public int Rows { get; set; } = 4;
+
+    /// <summary>
+    /// Beschriftung des Ausführen-Buttons.
+    /// </summary>
+    [Parameter]
+    public string ButtonText { get; set; } = "Ausführen";
+
+    /// <summary>
+    /// Radzen-Material-Icon des Buttons.
+    /// </summary>
+    [Parameter]
+    public string Icon { get; set; } = "play_arrow";
+
+    /// <summary>
+    /// Steuert, ob der Button während laufender Aktionen gesperrt ist.
+    /// </summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>
+    /// Aktion, die beim Button-Klick ausgeführt wird.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnRun { get; set; }
+
+    /// <summary>
+    /// Vorformatierte Demo-Ausgabe.
+    /// </summary>
+    [Parameter]
+    public string Output { get; set; } = "";
+
+    /// <summary>
+    /// Reicht Textarea-Änderungen an die aufrufende Seite weiter.
+    /// </summary>
+    private Task OnValueChanged(string value)
+    {
+        return ValueChanged.InvokeAsync(value);
+    }
+}

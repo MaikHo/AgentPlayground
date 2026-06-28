@@ -1,0 +1,41 @@
+@page "/webhooks"
+@inject ApprovalStore ApprovalStore
+
+<PageTitle>Webhooks - Agents AI Playground</PageTitle>
+
+<RadzenStack Gap="1rem">
+    <PageHeader
+        Title="Webhooks"
+        Subtitle="Blazor-Spielplatz für simulierte Datei-Events. Der Webhook erzeugt bewusst nur eine Approval-Anfrage." />
+
+    <RadzenCard>
+        <RadzenStack Gap="0.75rem">
+            <RadzenTextBox @bind-Value="eventType" Placeholder="Event-Typ" Style="width:100%" />
+            <RadzenTextBox @bind-Value="path" Placeholder="Pfad" Style="width:100%" />
+            <RadzenButton Text="Datei-Event simulieren" Icon="webhook" Click="@SendWebhook" />
+            <pre class="dashboard-output">@output</pre>
+        </RadzenStack>
+    </RadzenCard>
+</RadzenStack>
+
+@code {
+    private string eventType = "created";
+    private string path = "Inbox/example.pdf";
+    private string output = "Noch nicht ausgeführt.";
+
+    /// <summary>
+    /// Simuliert den bestehenden Webhook-Endpunkt direkt in Blazor und erzeugt eine Approval-Anfrage.
+    /// </summary>
+    private void SendWebhook()
+    {
+        var approval = ApprovalStore.Create(
+            title: $"Webhook: {eventType} für {path}",
+            details: $"Dry-Run-Aktion: Agent dürfte Datei `{path}` analysieren, wartet aber auf Freigabe.");
+
+        output = JsonFormatter.Format(new
+        {
+            received = true,
+            approval
+        });
+    }
+}

@@ -1,0 +1,23 @@
+<RadzenCard>
+    <RadzenText TextStyle="TextStyle.H5">Was passiert hier?</RadzenText>
+    <RadzenTimeline>
+        <Items>
+            <RadzenTimelineItem PointStyle="PointStyle.Info">
+                <LabelContent>Settings</LabelContent>
+                <ChildContent>Endpoint, Modell und Limits kommen aus <code>appsettings.json</code>.</ChildContent>
+            </RadzenTimelineItem>
+            <RadzenTimelineItem PointStyle="PointStyle.Success">
+                <LabelContent>Prompts</LabelContent>
+                <ChildContent>Agent-Instructions werden aus <code>Agent/Prompts/*.md</code> geladen.</ChildContent>
+            </RadzenTimelineItem>
+            <RadzenTimelineItem PointStyle="PointStyle.Warning">
+                <LabelContent>Tools</LabelContent>
+                <ChildContent>Dateioperationen bleiben Dry-Run oder ApprovalRequired.</ChildContent>
+            </RadzenTimelineItem>
+            <RadzenTimelineItem PointStyle="PointStyle.Primary">
+                <LabelContent>Persistenz</LabelContent>
+                <ChildContent>Approvals werden mit <code>System.Text.Json</code> in <code>Data/approvals.json</code> gespeichert.</ChildContent>
+            </RadzenTimelineItem>
+        </Items>
+    </RadzenTimeline>
+</RadzenCard>

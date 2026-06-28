@@ -1,0 +1,85 @@
+@page "/advanced"
+@inject WebAgentRunner AgentRunner
+@inject IPlaygroundLogger Logger
+
+<PageTitle>Advanced - Agents AI Playground</PageTitle>
+
+<RadzenStack Gap="1rem">
+    <PageHeader
+        Title="Advanced-Demos"
+        Subtitle="Structured Output, ApprovalRequired und lokales Repo-RAG über Blazor/Radzen." />
+
+    <RadzenRow>
+        <RadzenColumn Size="12" SizeLG="6">
+            <DemoActionCard
+                Title="Structured FileBuddy"
+                @bind-Value="structuredMessage"
+                ButtonText="Ausführen"
+                Icon="data_object"
+                Disabled="@isBusy"
+                OnRun="@RunStructuredAsync"
+                Output="@structuredOutput" />
+        </RadzenColumn>
+        <RadzenColumn Size="12" SizeLG="6">
+            <DemoActionCard
+                Title="Lokales Repo-RAG"
+                @bind-Value="ragQuestion"
+                ButtonText="Fragen"
+                Icon="search"
+                Disabled="@isBusy"
+                OnRun="@RunRagAsync"
+                Output="@ragOutput" />
+        </RadzenColumn>
+    </RadzenRow>
+</RadzenStack>
+
+@code {
+    private bool isBusy;
+    private string structuredMessage = "Prüfe die Markdown-Dateien und schlage sichere nächste Dateiaktionen vor.";
+    private string ragQuestion = "Wo ist der Terminal-Modus implementiert?";
+    private string structuredOutput = "Noch nicht ausgeführt.";
+    private string ragOutput = "Noch nicht ausgeführt.";
+
+    /// <summary>
+    /// Führt die Structured-Output-Demo aus.
+    /// </summary>
+    private async Task RunStructuredAsync()
+    {
+        await RunActionAsync(async () =>
+        {
+            structuredOutput = JsonFormatter.Format(await AgentRunner.RunStructuredFileBuddyAsync(structuredMessage));
+        });
+    }
+
+    /// <summary>
+    /// Führt die lokale RAG-Demo aus.
+    /// </summary>
+    private async Task RunRagAsync()
+    {
+        await RunActionAsync(async () =>
+        {
+            ragOutput = JsonFormatter.Format(await AgentRunner.RunLocalRagAsync(ragQuestion));
+        });
+    }
+
+    /// <summary>
+    /// Kapselt Busy-State und Fehlerausgabe.
+    /// </summary>
+    private async Task RunActionAsync(Func<Task> action)
+    {
+        try
+        {
+            isBusy = true;
+            await action();
+        }
+        catch (Exception exception)
+        {
+            Logger.Error("Advanced-Aktion fehlgeschlagen.", exception);
+            structuredOutput = exception.Message;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+}

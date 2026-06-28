@@ -1,0 +1,221 @@
+@page "/chat"
+@inject ChatStore ChatStore
+@inject ChatService ChatService
+@inject MemoryStore MemoryStore
+@inject PlaygroundSettings Settings
+@inject IPlaygroundLogger Logger
+
+<PageTitle>Chat - Agents AI Playground</PageTitle>
+
+<RadzenStack Gap="1rem">
+    <PageHeader
+        Title="Chat"
+        Subtitle="Persistenter Chat mit OpenAI-kompatiblem Endpoint oder Ollama. Nachrichten werden lokal gespeichert.">
+        <Action>
+            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem">
+                <RadzenDropDown @bind-Value="selectedProvider" Data="@providers" Style="width: 210px" />
+                <RadzenButton Text="Neuer Chat" Icon="add" Click="@CreateChat" />
+                <RadzenButton Text="Löschen" Icon="delete" ButtonStyle="ButtonStyle.Danger" Click="@DeleteChat" Disabled="@(!selectedConversationId.HasValue)" />
+            </RadzenStack>
+        </Action>
+    </PageHeader>
+
+    <RadzenRow>
+        <RadzenColumn Size="12" SizeLG="3">
+            <RadzenCard>
+                <RadzenText TextStyle="TextStyle.H5">Verläufe</RadzenText>
+                <RadzenListBox
+                    Data="@conversations"
+                    TextProperty="Title"
+                    ValueProperty="Id"
+                    @bind-Value="selectedConversationId"
+                    Change="@(_ => SelectChat())"
+                    Style="width:100%; min-height: 420px" />
+            </RadzenCard>
+        </RadzenColumn>
+
+        <RadzenColumn Size="12" SizeLG="6">
+            <RadzenCard>
+                <RadzenStack Gap="0.75rem">
+                    <div class="chat-panel">
+                        @if (selectedConversation is null)
+                        {
+                            <p class="muted">Lege einen neuen Chat an oder wähle links einen Verlauf.</p>
+                        }
+                        else
+                        {
+                            @foreach (var message in selectedConversation.Messages)
+                            {
+                                <div class="chat-message @message.Role">
+                                    <strong>@message.Role</strong>
+                                    <p>@message.Content</p>
+                                </div>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(pendingUserMessage))
+                            {
+                                <div class="chat-message user">
+                                    <strong>user</strong>
+                                    <p>@pendingUserMessage</p>
+                                </div>
+                            }
+                            @if (isBusy)
+                            {
+                                <div class="chat-message assistant working">
+                                    <strong>assistant</strong>
+                                    <p><RadzenIcon Icon="hourglass_top" /> KI arbeitet noch…</p>
+                                </div>
+                            }
+                        }
+                    </div>
+
+                    <textarea
+                        class="chat-input"
+                        @bind="message"
+                        @bind:event="oninput"
+                        rows="4"
+                        placeholder="Nachricht eingeben. Beispiel: Merk dir: Ich nutze fish shell."
+                        disabled="@isBusy"></textarea>
+                    <RadzenButton Text="@(isBusy ? "KI arbeitet..." : "Senden")" Icon="@(isBusy ? "hourglass_top" : "send")" Click="@SendAsync" Disabled="@(isBusy || selectedConversation is null)" />
+                    @if (!string.IsNullOrWhiteSpace(error))
+                    {
+                        <RadzenAlert AlertStyle="AlertStyle.Danger" ShowIcon="true">@error</RadzenAlert>
+                    }
+                </RadzenStack>
+            </RadzenCard>
+        </RadzenColumn>
+
+        <RadzenColumn Size="12" SizeLG="3">
+            <RadzenCard>
+                <RadzenText TextStyle="TextStyle.H5">Memories</RadzenText>
+                <RadzenText TextStyle="TextStyle.Body2" class="muted">Sag im Chat z. B. <code>Merk dir: ...</code>.</RadzenText>
+                <RadzenDataList Data="@memories" TItem="MemoryEntry">
+                    <Template Context="memory">
+                        <RadzenCard class="rz-mb-2">
+                            <RadzenText TextStyle="TextStyle.Body2">@memory.Content</RadzenText>
+                            <RadzenText TextStyle="TextStyle.Caption">@memory.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</RadzenText>
+                        </RadzenCard>
+                    </Template>
+                </RadzenDataList>
+            </RadzenCard>
+        </RadzenColumn>
+    </RadzenRow>
+</RadzenStack>
+
+@code {
+    private readonly AiProvider[] providers = [AiProvider.OpenAiCompatible, AiProvider.Ollama];
+    private List<ChatConversation> conversations = [];
+    private List<MemoryEntry> memories = [];
+    private ChatConversation? selectedConversation;
+    private Guid? selectedConversationId;
+    private AiProvider selectedProvider;
+    private string message = "";
+    private string pendingUserMessage = "";
+    private string error = "";
+    private bool isBusy;
+
+    /// <summary>
+    /// Lädt Chat-Verläufe und Memories beim Öffnen der Seite.
+    /// </summary>
+    protected override void OnInitialized()
+    {
+        selectedProvider = Settings.ChatStore.DefaultProvider;
+        Refresh();
+        selectedConversationId = conversations.FirstOrDefault()?.Id;
+        SelectChat();
+    }
+
+    /// <summary>
+    /// Aktualisiert lokale Listen aus den Stores.
+    /// </summary>
+    private void Refresh()
+    {
+        conversations = ChatStore.List().ToList();
+        memories = MemoryStore.List().ToList();
+    }
+
+    /// <summary>
+    /// Erstellt einen neuen Chat-Verlauf mit dem ausgewählten Provider.
+    /// </summary>
+    private void CreateChat()
+    {
+        var conversation = ChatService.CreateConversation(selectedProvider);
+        Refresh();
+        selectedConversationId = conversation.Id;
+        SelectChat();
+    }
+
+    /// <summary>
+    /// Wählt den aktuell markierten Chat-Verlauf.
+    /// </summary>
+    private void SelectChat()
+    {
+        selectedConversation = selectedConversationId.HasValue
+            ? ChatStore.Get(selectedConversationId.Value)
+            : null;
+    }
+
+    /// <summary>
+    /// Löscht den aktuell gewählten Chat-Verlauf.
+    /// </summary>
+    private void DeleteChat()
+    {
+        if (!selectedConversationId.HasValue)
+        {
+            return;
+        }
+
+        ChatStore.Delete(selectedConversationId.Value);
+        Refresh();
+        selectedConversationId = conversations.FirstOrDefault()?.Id;
+        SelectChat();
+    }
+
+    /// <summary>
+    /// Sendet die aktuelle Benutzernachricht an die KI und persistiert den Verlauf.
+    /// </summary>
+    private async Task SendAsync()
+    {
+        if (selectedConversation is null || string.IsNullOrWhiteSpace(message))
+        {
+            return;
+        }
+
+        try
+        {
+            isBusy = true;
+            error = "";
+            var currentMessage = message;
+            pendingUserMessage = currentMessage;
+            message = "";
+            await InvokeAsync(StateHasChanged);
+
+            selectedConversation = await ChatService.SendAsync(selectedConversation.Id, currentMessage);
+            Refresh();
+            selectedConversationId = selectedConversation.Id;
+            pendingUserMessage = "";
+        }
+        catch (Exception exception)
+        {
+            Logger.Error("Chat-Nachricht fehlgeschlagen.", exception);
+            error = CreateUserFriendlyError(exception);
+            pendingUserMessage = "";
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// Wandelt technische Chat-Fehler in verständliche UI-Meldungen um.
+    /// </summary>
+    private static string CreateUserFriendlyError(Exception exception)
+    {
+        if (exception is HttpRequestException)
+        {
+            return "Die KI ist gerade nicht erreichbar. Prüfe LM Studio/Ollama und die Settings.";
+        }
+
+        return exception.Message;
+    }
+}

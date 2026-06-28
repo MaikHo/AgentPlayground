@@ -1,0 +1,84 @@
+@page "/terminal"
+@inject WebAgentRunner AgentRunner
+@inject IPlaygroundLogger Logger
+
+<PageTitle>Terminal - Agents AI Playground</PageTitle>
+
+<RadzenStack Gap="1rem">
+    <PageHeader
+        Title="Terminal"
+        Subtitle="Blazor-Variante des Console-Agent-Loops mit Session-Memory." />
+
+    <RadzenCard>
+        <pre class="terminal-panel">@terminalOutput</pre>
+        <RadzenStack Orientation="Orientation.Horizontal" Gap="0.75rem" AlignItems="AlignItems.Center" class="rz-mt-3">
+            <RadzenTextBox @bind-Value="message" Style="width:100%" Placeholder="Nachricht eingeben..." />
+            <RadzenButton Text="Senden" Icon="send" Click="@SendAsync" Disabled="@isBusy" />
+            <RadzenButton Text="Neu" Icon="restart_alt" ButtonStyle="ButtonStyle.Light" Click="@Reset" Disabled="@isBusy" />
+        </RadzenStack>
+    </RadzenCard>
+</RadzenStack>
+
+@code {
+    private string sessionId = Guid.NewGuid().ToString("N");
+    private string message = "wie spät mag es sein?";
+    private string terminalOutput = "Microsoft Agents AI Playground\nDemo: Agent-Loop sichtbar machen\n\n";
+    private bool isBusy;
+
+    /// <summary>
+    /// Sendet eine Eingabe an den Agenten und hängt Trace-Zeilen an das Terminal an.
+    /// </summary>
+    private async Task SendAsync()
+    {
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            return;
+        }
+
+        await RunTerminalAction(async () =>
+        {
+            terminalOutput += $"Du: {message}\n";
+            var result = await AgentRunner.RunTerminalTurnAsync(sessionId, message, CancellationToken.None);
+            sessionId = result.SessionId;
+
+            foreach (var line in result.Trace.ConsoleLines)
+            {
+                terminalOutput += $"{line}\n";
+            }
+
+            terminalOutput += $"--- Tool-Iterationen: {result.Trace.ToolIterations} ---\n";
+            terminalOutput += "[MEMORY] Session serialisiert.\n\n";
+            message = "";
+        });
+    }
+
+    /// <summary>
+    /// Startet eine neue Terminal-Session.
+    /// </summary>
+    private void Reset()
+    {
+        sessionId = Guid.NewGuid().ToString("N");
+        terminalOutput = "Microsoft Agents AI Playground\nNeue Session gestartet.\n\n";
+    }
+
+    /// <summary>
+    /// Kapselt Busy-State und Fehlerausgabe für Terminal-Aktionen.
+    /// </summary>
+    private async Task RunTerminalAction(Func<Task> action)
+    {
+        try
+        {
+            isBusy = true;
+            await action();
+        }
+        catch (Exception exception)
+        {
+            Logger.Error("Terminal-Aktion fehlgeschlagen.", exception);
+            terminalOutput += $"[ERROR] {exception.Message}\n\n";
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+}

@@ -1,0 +1,58 @@
+@page "/memories"
+@inject MemoryStore MemoryStore
+
+<PageTitle>Memories - Agents AI Playground</PageTitle>
+
+<RadzenStack Gap="1rem">
+    <PageHeader
+        Title="Memories"
+        Subtitle="Lokale Erinnerungen, die der Chat über Formulierungen wie 'Merk dir: ...' speichert.">
+        <Action>
+            <RadzenButton Text="Aktualisieren" Icon="refresh" ButtonStyle="ButtonStyle.Light" Click="@Refresh" />
+        </Action>
+    </PageHeader>
+
+    <RadzenCard>
+        <RadzenDataGrid Data="@memories" TItem="MemoryEntry" AllowPaging="true" PageSize="12" AllowSorting="true">
+            <Columns>
+                <RadzenDataGridColumn TItem="MemoryEntry" Property="CreatedAt" Title="Erstellt" FormatString="{0:dd.MM.yyyy HH:mm}" Width="170px" />
+                <RadzenDataGridColumn TItem="MemoryEntry" Property="Content" Title="Inhalt" />
+                <RadzenDataGridColumn TItem="MemoryEntry" Property="Source" Title="Quelle" Width="220px" />
+                <RadzenDataGridColumn TItem="MemoryEntry" Title="Aktionen" Width="130px">
+                    <Template Context="memory">
+                        <RadzenButton Text="Löschen" Icon="delete" Size="ButtonSize.Small" ButtonStyle="ButtonStyle.Danger" Click="@(() => Delete(memory.Id))" />
+                    </Template>
+                </RadzenDataGridColumn>
+            </Columns>
+        </RadzenDataGrid>
+    </RadzenCard>
+</RadzenStack>
+
+@code {
+    private List<MemoryEntry> memories = [];
+
+    /// <summary>
+    /// Lädt Memories beim Öffnen der Seite.
+    /// </summary>
+    protected override void OnInitialized()
+    {
+        Refresh();
+    }
+
+    /// <summary>
+    /// Aktualisiert die Memory-Liste.
+    /// </summary>
+    private void Refresh()
+    {
+        memories = MemoryStore.List().ToList();
+    }
+
+    /// <summary>
+    /// Löscht eine Memory und aktualisiert danach die Liste.
+    /// </summary>
+    private void Delete(Guid id)
+    {
+        MemoryStore.Delete(id);
+        Refresh();
+    }
+}

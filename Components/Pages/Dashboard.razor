@@ -1,0 +1,200 @@
+@page "/dashboard"
+@page "/"
+@inject PlaygroundSettings Settings
+@inject ApprovalStore ApprovalStore
+@inject WebAgentRunner AgentRunner
+@inject AiConnectionHealthService AiHealth
+@inject IPlaygroundLogger Logger
+
+<PageTitle>Agents AI Dashboard</PageTitle>
+
+<RadzenStack Gap="1.5rem">
+    <PageHeader
+        Title="Agent Dashboard"
+        Subtitle="Nachvollziehbare Übersicht über Modell, Demos, Approvals und lokale RAG-Treffer."
+        CssClass="dashboard-heading">
+        <Action>
+        <RadzenButton Text="Aktualisieren" Icon="refresh" ButtonStyle="ButtonStyle.Light" Click="@RefreshAsync" />
+        </Action>
+    </PageHeader>
+
+    <RadzenRow>
+        <RadzenColumn Size="12" SizeMD="3">
+            <MetricCard Label="Modell" Value="@Settings.Model" Caption="@Settings.Endpoint" />
+        </RadzenColumn>
+        <RadzenColumn Size="12" SizeMD="3">
+            <MetricCard Label="Approvals" Value="@approvals.Count.ToString()" Caption="@($"{pendingApprovals} offen")" ValueTextStyle="TextStyle.H3" />
+        </RadzenColumn>
+        <RadzenColumn Size="12" SizeMD="3">
+            <MetricCard Label="Tool-Limits" Value="@($"{Settings.ToolLimits.MaximumWorkspaceFiles} Dateien")" Caption="@($"{Settings.ToolLimits.MaximumTextFileCharacters} Zeichen pro Datei")" />
+        </RadzenColumn>
+        <RadzenColumn Size="12" SizeMD="3">
+            <MetricCard Label="Logging" Value="@Settings.MinimumLogLevel.ToString()" Caption="eigener Console-Logger" />
+        </RadzenColumn>
+    </RadzenRow>
+
+    <RadzenRow>
+        @foreach (var status in aiStatuses)
+        {
+            <RadzenColumn Size="12" SizeMD="6">
+                <RadzenCard>
+                    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.SpaceBetween">
+                        <div>
+                            <RadzenText TextStyle="TextStyle.Overline">@status.Name</RadzenText>
+                            <RadzenText TextStyle="TextStyle.H5">@(status.IsReachable ? "Erreichbar" : "Nicht erreichbar")</RadzenText>
+                            <RadzenText TextStyle="TextStyle.Caption">@status.Endpoint · @status.Model · @status.Status</RadzenText>
+                        </div>
+                        <RadzenBadge Text="@(status.IsReachable ? "OK" : "OFFLINE")" BadgeStyle="@(status.IsReachable ? BadgeStyle.Success : BadgeStyle.Danger)" />
+                    </RadzenStack>
+                </RadzenCard>
+            </RadzenColumn>
+        }
+    </RadzenRow>
+
+    <RadzenTabs>
+        <Tabs>
+            <RadzenTabsItem Text="Agent-Demos" Icon="smart_toy">
+                <RadzenRow>
+                    <RadzenColumn Size="12" SizeLG="6">
+                        <DemoActionCard
+                            Title="Structured FileBuddy"
+                            @bind-Value="structuredMessage"
+                            ButtonText="JSON-Plan erzeugen"
+                            Icon="data_object"
+                            Disabled="@isBusy"
+                            OnRun="@RunStructuredFileBuddy"
+                            Output="@structuredOutput" />
+                    </RadzenColumn>
+                    <RadzenColumn Size="12" SizeLG="6">
+                        <DemoActionCard
+                            Title="Lokales Repo-RAG"
+                            @bind-Value="ragQuestion"
+                            ButtonText="Repo fragen"
+                            Icon="search"
+                            Disabled="@isBusy"
+                            OnRun="@RunLocalRag"
+                            Output="@ragOutput" />
+                    </RadzenColumn>
+                </RadzenRow>
+            </RadzenTabsItem>
+
+            <RadzenTabsItem Text="Approvals" Icon="approval">
+                <RadzenCard>
+                    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.75rem" class="rz-mb-3">
+                        <RadzenButton Text="Demo genehmigen" Icon="check_circle" ButtonStyle="ButtonStyle.Success" Click="@(() => RunApprovalRequired(true))" Disabled="@isBusy" />
+                        <RadzenButton Text="Demo ablehnen" Icon="cancel" ButtonStyle="ButtonStyle.Danger" Click="@(() => RunApprovalRequired(false))" Disabled="@isBusy" />
+                    </RadzenStack>
+                    <pre class="dashboard-output">@approvalOutput</pre>
+                    <RadzenDataGrid Data="@approvals" TItem="ApprovalRequest" AllowPaging="true" PageSize="8" AllowSorting="true" class="rz-mt-3">
+                        <Columns>
+                            <RadzenDataGridColumn TItem="ApprovalRequest" Property="CreatedAt" Title="Erstellt" FormatString="{0:dd.MM.yyyy HH:mm}" />
+                            <RadzenDataGridColumn TItem="ApprovalRequest" Property="Title" Title="Titel" />
+                            <RadzenDataGridColumn TItem="ApprovalRequest" Property="Status" Title="Status" />
+                            <RadzenDataGridColumn TItem="ApprovalRequest" Property="Details" Title="Details" />
+                        </Columns>
+                    </RadzenDataGrid>
+                </RadzenCard>
+            </RadzenTabsItem>
+
+            <RadzenTabsItem Text="Nachvollziehbarkeit" Icon="visibility">
+                <PlaygroundTimeline />
+            </RadzenTabsItem>
+        </Tabs>
+    </RadzenTabs>
+</RadzenStack>
+
+@code {
+    private List<ApprovalRequest> approvals = [];
+    private List<AiConnectionStatus> aiStatuses = [];
+    private int pendingApprovals;
+    private bool isBusy;
+    private string structuredMessage = "Prüfe die Markdown-Dateien und schlage sichere nächste Dateiaktionen vor.";
+    private string ragQuestion = "Wo ist der Terminal-Modus implementiert?";
+    private string structuredOutput = "Noch nicht ausgeführt.";
+    private string ragOutput = "Noch nicht ausgeführt.";
+    private string approvalOutput = "Noch nicht ausgeführt.";
+
+    /// <summary>
+    /// Lädt Dashboard-Daten beim ersten Rendern.
+    /// </summary>
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+    }
+
+    /// <summary>
+    /// Aktualisiert Approval-Kennzahlen, Grid und KI-Erreichbarkeit.
+    /// </summary>
+    private async Task RefreshAsync()
+    {
+        approvals = ApprovalStore.List().ToList();
+        pendingApprovals = approvals.Count(approval => approval.Status == ApprovalStatus.Pending);
+
+        try
+        {
+            aiStatuses = (await AiHealth.CheckAllAsync()).ToList();
+        }
+        catch (Exception exception)
+        {
+            Logger.Error("KI-Healthcheck im Dashboard fehlgeschlagen.", exception);
+        }
+    }
+
+    /// <summary>
+    /// Startet die Structured-Output-Demo und schreibt das JSON lesbar ins Dashboard.
+    /// </summary>
+    private async Task RunStructuredFileBuddy()
+    {
+        await RunDashboardAction(async () =>
+        {
+            var result = await AgentRunner.RunStructuredFileBuddyAsync(structuredMessage);
+            structuredOutput = JsonFormatter.Format(result);
+        });
+    }
+
+    /// <summary>
+    /// Startet die lokale Repo-RAG-Demo und zeigt Antwort plus Treffer.
+    /// </summary>
+    private async Task RunLocalRag()
+    {
+        await RunDashboardAction(async () =>
+        {
+            var result = await AgentRunner.RunLocalRagAsync(ragQuestion);
+            ragOutput = JsonFormatter.Format(result);
+        });
+    }
+
+    /// <summary>
+    /// Führt den ApprovalRequired-Flow mit der gewählten Entscheidung aus.
+    /// </summary>
+    private async Task RunApprovalRequired(bool approve)
+    {
+        await RunDashboardAction(async () =>
+        {
+            var result = await AgentRunner.RunApprovalRequiredAsync(approve);
+            approvalOutput = string.Join(Environment.NewLine, result.TraceLines);
+            await RefreshAsync();
+        });
+    }
+
+    /// <summary>
+    /// Kapselt Busy-State, Logging und Fehlerausgabe für Dashboard-Aktionen.
+    /// </summary>
+    private async Task RunDashboardAction(Func<Task> action)
+    {
+        try
+        {
+            isBusy = true;
+            await action();
+        }
+        catch (Exception exception)
+        {
+            Logger.Error("Dashboard-Aktion fehlgeschlagen.", exception);
+            structuredOutput = exception.Message;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+}

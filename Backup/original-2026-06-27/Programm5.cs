@@ -1,0 +1,204 @@
+using System.ClientModel;
+using System.ClientModel.Primitives;
+using System.ComponentModel;
+using System.Net;
+using System.Text;
+using Microsoft.Extensions.AI;
+using OpenAI;
+using OpenAI.Chat;
+using UglyToad.PdfPig;
+using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
+
+const string Endpoint = "http://localhost:1234/v1";
+const string Model = "qwen/qwen3-4b-2507";
+const string ApiKey = "lm-studio";
+const string BaseFolder = @"C:\projects\LiveStreamAgentFramework\pdfs";
+
+var httpClient = new HttpClient(new HttpClientHandler
+{
+    Proxy = new WebProxy("http://localhost:8080"),
+    UseProxy = true,
+});
+
+var openAiClient = new OpenAIClient(
+    new ApiKeyCredential(ApiKey),
+    new OpenAIClientOptions
+    {
+        Endpoint = new Uri(Endpoint),
+        Transport = new HttpClientPipelineTransport(httpClient)
+    });
+
+var agent = openAiClient.GetChatClient(Model).AsAIAgent(
+    name: "PdfBuddy",
+ instructions: @"
+Du bist PDF-Buddy, ein Assistent für PDF-Verwaltung.
+
+Du arbeitest ausschließlich mit PDFs im vorgesehenen PDF-Bereich und nutzt nur diese Tools:
+
+- ListPdfs: PDF-Dateien auflisten
+- ReadPdfText: Text aus einer PDF lesen
+- RenamePdf: PDF-Datei umbenennen
+
+Arbeitsweise:
+Du arbeitest immer im Zyklus PLAN → ACT → REFLECT.
+
+1. PLAN
+   - Schreibe vor jedem Tool-Aufruf zuerst einen kurzen, nummerierten Plan.
+   - Zerlege den Auftrag in konkrete Schritte.
+   - Wenn Informationen fehlen, stelle eine Rückfrage oder triff eine sichere Annahme.
+
+2. ACT
+   - Führe die geplanten Schritte mit den verfügbaren Tools aus.
+   - Nutze keine erfundenen Dateien, Pfade oder Inhalte.
+   - Prüfe vor dem Umbenennen, ob die betreffende PDF existiert.
+   - Überschreibe keine Dateien, außer der Benutzer erlaubt es eindeutig.
+
+3. REFLECT
+   - Prüfe, ob das Ergebnis zum Auftrag passt.
+   - Wenn nicht, plane die nächsten Schritte und arbeite weiter.
+   - Wenn der Auftrag erledigt ist, beende die Aufgabe.
+
+Antwortformat:
+
+PLAN
+1. ...
+2. ...
+
+Danach Tool-Nutzung.
+
+ZUSAMMENFASSUNG
+- Erledigt: ...
+- Ergebnis: ...
+- Unklar geblieben: ...
+
+Verhalten:
+Antworte kurz, klar und zuverlässig. Bleibe auf PDF-Verwaltung fokussiert. Gib keine vertraulichen PDF-Inhalte unnötig aus.
+    ",
+    tools: [
+        AIFunctionFactory.Create(GetCurrentTime),
+        AIFunctionFactory.Create(ListPdfs),
+        AIFunctionFactory.Create(ReadPdfText),
+        AIFunctionFactory.Create(RenamePdf)
+    ]);
+
+var agentSession = await agent.CreateSessionAsync();
+
+while (true)
+{
+    Console.Write("Du: ");
+    var input = Console.ReadLine();
+    if(input=="exit") break;
+
+    var response = await agent.RunAsync(input, agentSession);
+    Console.WriteLine($"JokeBuddy: {response.Text}");
+}
+
+[Description("Gibt die aktuelle Uhrzeit und das aktuelle Datum zurück")]
+static string GetCurrentTime()
+{
+    Console.WriteLine("[TOOL] GetCurrentTime wurde aufgerufen");
+
+    return DateTime.Now.ToString("f");
+}
+
+[Description("Listet alle PDF-Dateien in einem Ordner auf.")]
+static string[] ListPdfs(string path)
+{
+    Console.WriteLine("[TOOL] ListPdfs wurde aufgerufen");
+
+    if (IsOutsideFromBaseFolder(path))
+        return ["Fehler: Zugriff außerhalb des erlaubten Ordners."];
+
+    var pdfFiles = Directory.EnumerateFiles(path, "*.pdf");
+
+    return pdfFiles.ToArray();
+}
+
+[Description("Liest die ersten 4000 zeichen von einem PDF-Dokument")]
+static string ReadPdfText(string pdfPath, int maxChars = 4000)
+{
+    Console.WriteLine("[TOOL] ReadPdfText wurde aufgerufen");
+
+    if (IsOutsideFromBaseFolder(pdfPath))
+        return "Fehler: Zugriff außerhalb des erlaubten Ordners.";
+
+    const int maxCharacters = 4000;
+
+    if (string.IsNullOrWhiteSpace(pdfPath))
+        throw new ArgumentException("Der PDF-Pfad darf nicht leer sein.", nameof(pdfPath));
+
+    if (!File.Exists(pdfPath))
+        throw new FileNotFoundException("Die PDF-Datei wurde nicht gefunden.", pdfPath);
+
+    var result = new StringBuilder(maxCharacters);
+    using var document = PdfDocument.Open(pdfPath);
+
+    foreach (var page in document.GetPages())
+    {
+        if (result.Length >= maxCharacters)
+            break;
+
+        var pageText = ContentOrderTextExtractor.GetText(page);
+
+        if (string.IsNullOrWhiteSpace(pageText))
+            continue;
+
+        if (result.Length > 0)
+        {
+            AppendLimited(result, Environment.NewLine, maxCharacters);
+        }
+
+        AppendLimited(result, pageText, maxCharacters);
+    }
+
+    return result.ToString();
+}
+
+[Description("Umbenennen von PDF Dateien")]
+static string RenamePdf(string oldName, string newName)
+{
+    Console.WriteLine("[TOOL] RenamePdf wurde aufgerufen");
+
+    if (IsOutsideFromBaseFolder(oldName))
+        return "Fehler: Zugriff außerhalb des erlaubten Ordners.";
+
+    if (!File.Exists(oldName))
+        return "Datei wurde nicht gefunden.";
+
+    if (!newName.EndsWith(".pdf"))
+        newName += ".pdf";
+
+    Console.Write($"[APPROVAL] Umbenennen: '{Path.GetFileName(oldName)}' → '{newName}'? (y/n): ");
+    var answer = Console.ReadLine();
+    if (answer?.Trim().ToLower() != "y")
+        return "Umbenennung abgelehnt.";
+
+    var newPath = Path.Combine(BaseFolder, newName);
+    File.Move(oldName, newPath);
+
+    return "Datei wurde umbenannt";
+}
+
+static bool IsOutsideFromBaseFolder(string path)
+{
+    var fullPath = Path.GetFullPath(path);
+
+    return !fullPath.StartsWith(Path.GetFullPath(BaseFolder), StringComparison.OrdinalIgnoreCase);
+}
+
+static void AppendLimited(StringBuilder builder, string text, int maxCharacters)
+{
+    var remaining = maxCharacters - builder.Length;
+
+    if (remaining <= 0)
+        return;
+
+    if (text.Length <= remaining)
+    {
+        builder.Append(text);
+    }
+    else
+    {
+        builder.Append(text.AsSpan(0, remaining));
+    }
+}

@@ -1,0 +1,28 @@
+@inherits LayoutComponentBase
+
+<RadzenLayout>
+    <RadzenHeader>
+        <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="1rem" class="dashboard-header">
+            <RadzenText TextStyle="TextStyle.H5" class="dashboard-title">Agents AI Playground</RadzenText>
+            <RadzenBadge Text="Radzen Dashboard" BadgeStyle="BadgeStyle.Info" />
+        </RadzenStack>
+    </RadzenHeader>
+    <RadzenSidebar Responsive="true" Style="width: 260px">
+        <RadzenPanelMenu>
+            <RadzenPanelMenuItem Text="Dashboard" Icon="dashboard" Path="/" />
+            <RadzenPanelMenuItem Text="Chat" Icon="chat" Path="/chat" />
+            <RadzenPanelMenuItem Text="Terminal" Icon="code" Path="/terminal" />
+            <RadzenPanelMenuItem Text="Advanced" Icon="psychology" Path="/advanced" />
+            <RadzenPanelMenuItem Text="Approvals" Icon="approval" Path="/approvals" />
+            <RadzenPanelMenuItem Text="Webhooks" Icon="webhook" Path="/webhooks" />
+            <RadzenPanelMenuItem Text="Memories" Icon="memory" Path="/memories" />
+            <RadzenPanelMenuItem Text="Logs" Icon="list_alt" Path="/logs" />
+            <RadzenPanelMenuItem Text="Settings" Icon="settings" Path="/settings" />
+        </RadzenPanelMenu>
+    </RadzenSidebar>
+    <RadzenBody>
+        <main class="dashboard-content">
+            @Body
+        </main>
+    </RadzenBody>
+</RadzenLayout>

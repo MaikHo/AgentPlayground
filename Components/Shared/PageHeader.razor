@@ -1,0 +1,36 @@
+<RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.SpaceBetween" class="@CssClass">
+    <div>
+        <RadzenText TextStyle="TextStyle.H3">@Title</RadzenText>
+        <RadzenText TextStyle="TextStyle.Body1" class="muted">@Subtitle</RadzenText>
+    </div>
+    @if (Action is not null)
+    {
+        @Action
+    }
+</RadzenStack>
+
+@code {
+    /// <summary>
+    /// Überschrift der aktuellen Seite oder des aktuellen Dashboard-Bereichs.
+    /// </summary>
+    [Parameter]
+    public string Title { get; set; } = "";
+
+    /// <summary>
+    /// Kurzer Erklärungstext unter der Überschrift.
+    /// </summary>
+    [Parameter]
+    public string Subtitle { get; set; } = "";
+
+    /// <summary>
+    /// Optionaler Aktionsbereich rechts neben dem Seitentitel.
+    /// </summary>
+    [Parameter]
+    public RenderFragment? Action { get; set; }
+
+    /// <summary>
+    /// Optionale CSS-Klasse für seitenabhängige Abstände oder Layoutdetails.
+    /// </summary>
+    [Parameter]
+    public string CssClass { get; set; } = "";
+}
